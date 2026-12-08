@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetrascope — Four-Eyed Solana Intelligence</title>
+<style>
+  :root { --bg:#0b0f14; --card:#131a22; --line:#22303d; --text:#e6edf3; --muted:#8b98a5; --green:#3fb950; --amber:#d29922; --red:#f85149; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header { padding:20px 24px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:22px; letter-spacing:.5px; }
+  header p { margin:0; color:var(--muted); font-size:14px; }
+  main { max-width:1100px; margin:0 auto; padding:20px 24px 40px; display:grid; gap:18px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  h2 { margin:0 0 4px; font-size:17px; }
+  .sub { color:var(--muted); font-size:13px; margin:0 0 14px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input[type=text] { flex:1; min-width:260px; background:#0b0f14; border:1px solid var(--line); color:var(--text); border-radius:8px; padding:9px 12px; font-size:14px; }
+  button { background:var(--accent); color:#04121f; border:0; border-radius:8px; padding:9px 16px; font-size:14px; font-weight:600; cursor:pointer; }
+  button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+  .ok { background:#12261a; color:var(--green); } .warn { background:#2b2103; color:var(--amber); } .bad { background:#2d1215; color:var(--red); } .info { background:#12233d; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:14px; margin-top:12px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+  .muted { color:var(--muted); }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px; }
+  ul { margin:8px 0; padding-left:20px; }
+  li { margin:4px 0; }
+  .alert { border-left:3px solid var(--red); padding:8px 12px; margin:8px 0; background:#1d1214; border-radius:0 8px 8px 0; }
+  .alert.WARNING { border-color:var(--amber); background:#221c07; }
+  .alert.INFO { border-color:var(--accent); background:#0f1c2e; }
+  footer { color:var(--muted); font-size:12px; text-align:center; padding:0 24px 24px; }
+  a { color:var(--accent); }
+  pre { white-space:pre-wrap; word-break:break-word; background:#0b0f14; border:1px solid var(--line); border-radius:8px; padding:12px; font-size:13px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:700px){ .grid2{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>👁 Tetrascope</h1>
+  <p>One agent, four eyes on Solana — TraderAudit · DriftWatch · PegWatch · NewsFront</p>
+</header>
+<main>
+  <section id="alerts-sec">
+    <h2>🚨 Alert feed</h2>
+    <p class="sub">Drift and depeg alerts raised by the background watchers. Newest first.</p>
+    <div id="alerts"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section>
+    <h2>👤 Eye 1 — TraderAudit</h2>
+    <p class="sub">Vet the trader, not the token. Paste a Solana wallet to score it for copy trading.</p>
+    <div class="row">
+      <input type="text" id="wallet" placeholder="Solana wallet address" value="ERo5RiMfU5GcuWwmikUr6ZpcCGy79nmMrpmTak6DmDQG">
+      <button id="audit-btn" onclick="runAudit()">Audit wallet</button>
+    </div>
+    <div id="audit-out" style="margin-top:12px"></div>
+  </section>
+
+  <section>
+    <h2>🛡 Eye 2 — DriftWatch</h2>
+    <p class="sub">Security drift monitor. The watcher re-checks this list on a schedule and alerts when a token's posture changes.</p>
+    <div class="row">
+      <input type="text" id="mint" placeholder="Token mint address to watch">
+      <button onclick="addMint()">Add to watchlist</button>
+      <button class="secondary" onclick="runDriftCheck()">Check now</button>
+    </div>
+    <div id="drift-out" style="margin-top:12px"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section>
+    <h2>📈 Eye 3 — PegWatch</h2>
+    <p class="sub">Tokenized stocks (xStocks) on Solana vs their underlying stock price. Ranked by peg deviation.</p>
+    <div class="row"><button class="secondary" onclick="loadPeg(true)">Refresh pegs</button></div>
+    <div id="peg-out" style="margin-top:12px"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section>
+    <h2>📰 Eye 4 — NewsFront</h2>
+    <p class="sub">Pre-news accumulation detector. Flags tokens whose volume spiked in the 6h before a news item broke.</p>
+    <div class="row"><button class="secondary" onclick="loadNews(true)">Run scan</button></div>
+    <div id="news-out" style="margin-top:12px"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+<footer>
+  Data: CoinGecko API · Scores, verdicts and signals are Tetrascope's own computation, not CoinGecko data. ·
+  <a href="https://www.coingecko.com" target="_blank" rel="noreferrer">CoinGecko</a>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const fmt$ = v => v == null ? 'n/a' : '$' + Number(v).toLocaleString(undefined, {maximumFractionDigits: 2});
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function jget(url) { const r = await fetch(url); if (!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || r.statusText); return r.json(); }
+
+function verdictBadge(v) {
+  if (v === 'TRUSTWORTHY') return '<span class="badge ok">TRUSTWORTHY</span>';
+  if (v === 'MIXED') return '<span class="badge warn">MIXED</span>';
+  return '<span class="badge bad">DO NOT COPY</span>';
+}
+
+async function runAudit() {
+  const w = $('wallet').value.trim();
+  if (!w) return;
+  const out = $('audit-out'); out.innerHTML = '<p class="muted">Auditing…</p>';
+  try {
+    const d = await jget('/api/audit?wallet=' + encodeURIComponent(w));
+    out.innerHTML =
+      `<p><strong>Verdict:</strong> ${verdictBadge(d.verdict)} <span class="muted">Tetrascope score ${d.score}/100</span></p>
+       <div class="grid2"><div>
+       <table>
+       <tr><th>Metric</th><th>Value</th></tr>
+       <tr><td>Realized PnL</td><td>${fmt$(d.realized_pnl_usd)}</td></tr>
+       <tr><td>Unrealized PnL</td><td>${fmt$(d.unrealized_pnl_usd)}</td></tr>
+       <tr><td>Win rate</td><td>${d.win_rate_pct == null ? 'n/a' : d.win_rate_pct.toFixed(0) + '% over ' + d.closed_tokens + ' closed tokens'}</td></tr>
+       <tr><td>Portfolio value</td><td>${fmt$(d.portfolio_value_usd)} across ${d.total_tokens_held ?? '?'} tokens</td></tr>
+       <tr><td>Median hold</td><td>${d.median_hold_minutes == null ? 'n/a' : d.median_hold_minutes.toFixed(0) + ' min (' + d.paired_trades + ' paired trades)'}</td></tr>
+       <tr><td>Top holding</td><td>${d.top_holding ? esc(d.top_holding.symbol) + ' — ' + d.top_holding.share_pct.toFixed(0) + '% of portfolio' : 'n/a'}</td></tr>
+       </table></div><div>
+       <strong>Why</strong><ul>${(d.reasons || []).map(r => '<li>' + esc(r) + '</li>').join('') || '<li>No red flags found.</li>'}</ul>
+       <p class="muted">Sources: CoinGecko wallet PnL, trades, balances, transfers. <a href="${esc(d.sources.pnl)}" target="_blank" rel="noreferrer">Wallet on GeckoTerminal</a></p>
+       </div></div>`;
+  } catch (e) { out.innerHTML = '<p style="color:var(--red)">Error: ' + esc(e.message) + '</p>'; }
+}
+
+async function loadDrift() {
+  const out = $('drift-out');
+  try {
+    const d = await jget('/api/drift');
+    let html = '<table><tr><th>Token</th><th>GT score</th><th>Mint / Freeze</th><th>Top-10 share</th><th>Liquidity</th><th>Last checked</th><th></th></tr>';
+    for (const mint of d.watchlist) {
+      const s = d.snapshots[mint];
+      if (!s) { html += `<tr><td class="mono">${esc(mint.slice(0,8))}…</td><td colspan="5" class="muted">not checked yet</td><td><button class="secondary" onclick="removeMint('${mint}')">Remove</button></td></tr>`; continue; }
+      html += `<tr><td>${esc(s.symbol || '')} <span class="mono muted">${esc(mint.slice(0,8))}…</span></td>
+        <td>${s.gt_score == null ? 'n/a' : s.gt_score.toFixed(1)}</td>
+        <td>${esc(s.mint_authority)} / ${esc(s.freeze_authority)}</td>
+        <td>${s.top10_share == null ? 'n/a' : s.top10_share.toFixed(1) + '%'}</td>
+        <td>${fmt$(s.liquidity_usd)}</td>
+        <td class="muted">${esc((s.checked_at || '').replace('T',' ').slice(0,19))}</td>
+        <td><button class="secondary" onclick="removeMint('${mint}')">Remove</button></td></tr>`;
+    }
+    html += '</table>';
+    out.innerHTML = html;
+  } catch (e) { out.innerHTML = '<p style="color:var(--red)">Error: ' + esc(e.message) + '</p>'; }
+}
+
+async function addMint() {
+  const m = $('mint').value.trim(); if (!m) return;
+  await fetch('/api/drift/watchlist', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({mint: m})});
+  $('mint').value = ''; loadDrift();
+}
+async function removeMint(m) { await fetch('/api/drift/watchlist/' + encodeURIComponent(m), {method:'DELETE'}); loadDrift(); }
+async function runDriftCheck() { const out=$('drift-out'); out.innerHTML='<p class="muted">Checking…</p>'; await fetch('/api/drift/check', {method:'POST'}); loadDrift(); loadAlerts(); }
+
+async function loadPeg(force) {
+  const out = $('peg-out'); if (force) out.innerHTML = '<p class="muted">Checking pegs…</p>';
+  try {
+    const d = await jget('/api/peg');
+    if (!d.rows.length) { out.innerHTML = '<p class="muted">No peg data yet.</p>'; return; }
+    let html = '<table><tr><th>Token</th><th>Solana price</th><th>Underlying</th><th>Deviation</th><th>Status</th></tr>';
+    for (const r of d.rows) {
+      const badge = r.status === 'PEG_OK' ? '<span class="badge ok">PEG OK</span>' : r.status === 'WATCH' ? '<span class="badge warn">WATCH</span>' : r.status === 'DEPEG' ? '<span class="badge bad">DEPEG</span>' : '<span class="badge info">NO DATA</span>';
+      html += `<tr><td><strong>${esc(r.symbol)}</strong> <span class="muted">${esc(r.name || '')}</span></td>
+        <td>${fmt$(r.sol_price_usd)}</td><td>${fmt$(r.underlying_price_usd)}</td>
+        <td>${r.deviation_pct == null ? 'n/a' : (r.deviation_pct >= 0 ? '+' : '') + r.deviation_pct.toFixed(2) + '%'}</td>
+        <td>${badge}</td></tr>`;
+    }
+    html += '</table>';
+    if (d.skipped && d.skipped.length) html += '<p class="muted">Skipped: ' + d.skipped.map(s => esc(s.symbol) + ' (' + esc(s.reason) + ')').join(', ') + '</p>';
+    out.innerHTML = html;
+  } catch (e) { out.innerHTML = '<p style="color:var(--red)">Error: ' + esc(e.message) + '</p>'; }
+}
+
+async function loadNews(force) {
+  const out = $('news-out'); if (force) out.innerHTML = '<p class="muted">Scanning news…</p>';
+  try {
+    const d = await jget('/api/news');
+    if (!d.signals.length) { out.innerHTML = `<p class="muted">No signals in this scan (${d.items_checked} news items with related coins checked).</p>`; return; }
+    let html = '';
+    for (const s of d.signals) {
+      html += `<div class="alert ${s.flagged ? '' : 'INFO'}"><strong>${s.flagged ? '🚩 FLAGGED' : 'Noted'} — ${esc(s.token_symbol || s.coin_id)}</strong><br>
+      ${esc(s.news_title)} <span class="muted">(${esc(s.news_source)}, ${esc((s.news_posted_at || '').replace('T',' ').slice(0,19))})</span><br>
+      Volume ${s.volume_ratio.toFixed(1)}x baseline in the 6h before the news; price moved ${s.price_move_pct >= 0 ? '+' : ''}${s.price_move_pct.toFixed(1)}%. ${esc(s.top_traders_note || '')}
+      ${s.news_url ? `<br><a href="${esc(s.news_url)}" target="_blank" rel="noreferrer">News</a> · ` : ''}<a href="${esc(s.geckoterminal_url)}" target="_blank" rel="noreferrer">Pool on GeckoTerminal</a></div>`;
+    }
+    out.innerHTML = html;
+  } catch (e) { out.innerHTML = '<p style="color:var(--red)">Error: ' + esc(e.message) + '</p>'; }
+}
+
+async function loadAlerts() {
+  const out = $('alerts');
+  try {
+    const d = await jget('/api/alerts');
+    if (!d.alerts.length) { out.innerHTML = '<p class="muted">No alerts yet. The watcher checks the list every few minutes.</p>'; return; }
+    out.innerHTML = d.alerts.slice(0, 10).map(a =>
+      `<div class="alert ${a.severity}"><strong>${esc(a.severity)}</strong> — ${esc(a.title)} <span class="muted">${esc((a.created_at || '').replace('T',' ').slice(0,19))}</span><br>${esc(a.detail)}</div>`).join('');
+  } catch (e) { out.innerHTML = '<p style="color:var(--red)">Error: ' + esc(e.message) + '</p>'; }
+}
+
+loadDrift(); loadPeg(false); loadNews(false); loadAlerts();
+if ($('wallet').value.trim()) runAudit();
+setInterval(() => { loadDrift(); loadAlerts(); }, 60000);
+</script>
+</body>
+</html>

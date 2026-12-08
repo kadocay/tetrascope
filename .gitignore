@@ -1,0 +1,8 @@
+.env
+data/
+__pycache__/
+*.pyc
+.venv/
+.shot-venv/
+.pytest_cache/
+*.log
