@@ -144,8 +144,10 @@ def wash_trading_flags(transfers: list[dict]) -> list[dict]:
         )
 
     # Round trips: same token, same counterparty, both directions.
+    # Order-independent: collect both directions first, then intersect, so
+    # the flag does not depend on whether the API lists newest first.
     seen_out: set[tuple[str, str]] = set()
-    round_trips: set[str] = set()
+    seen_in: set[tuple[str, str]] = set()
     for t in transfers:
         token = t.get("token_address") or ""
         other = t.get("from_address") if t.get("direction") == "in" else t.get("to_address")
@@ -154,8 +156,9 @@ def wash_trading_flags(transfers: list[dict]) -> list[dict]:
         key = (token, other)
         if t.get("direction") == "out":
             seen_out.add(key)
-        elif key in seen_out:
-            round_trips.add(other)
+        elif t.get("direction") == "in":
+            seen_in.add(key)
+    round_trips = {other for _, other in seen_out & seen_in}
     if round_trips:
         flags.append(
             {

@@ -97,7 +97,25 @@ class CoinGeckoClient:
             raise RateLimited("CoinGecko rate limit hit (HTTP 429)")
         if resp.status_code >= 400:
             raise CoinGeckoError(f"{path} failed with HTTP {resp.status_code}: {resp.text[:300]}")
-        return resp.json()
+        try:
+            return resp.json()
+        except ValueError as exc:
+            raise CoinGeckoError(f"{path} returned non-JSON data") from exc
+
+
+def _attributes(data, path: str) -> dict:
+    """Pull data.data.attributes out of a response, or raise CoinGeckoError.
+
+    CoinGecko occasionally returns a 200 with an unexpected shape; without
+    this, a bare KeyError/TypeError would bypass every error handler.
+    """
+    try:
+        attrs = data["data"]["attributes"]
+    except (KeyError, TypeError) as exc:
+        raise CoinGeckoError(f"{path} returned an unexpected shape") from exc
+    if not isinstance(attrs, dict):
+        raise CoinGeckoError(f"{path} returned an unexpected shape")
+    return attrs
 
     # -- health ---------------------------------------------------------
     async def ping(self) -> dict:
@@ -107,13 +125,13 @@ class CoinGeckoClient:
     async def token_info(self, mint: str) -> dict:
         """Token name, GT score, mint/freeze authority, holder distribution."""
         data = await self.get(f"/onchain/networks/solana/tokens/{mint}/info")
-        return data["data"]["attributes"]
+        return _attributes(data, "token_info")
 
     async def token_data(self, mint: str, include_top_pools: bool = True) -> dict:
         """Market data (FDV, market cap, liquidity, volume) + top pools."""
         params = {"include": "top_pools"} if include_top_pools else None
         data = await self.get(f"/onchain/networks/solana/tokens/{mint}", params=params)
-        out = dict(data["data"]["attributes"])
+        out = dict(_attributes(data, "token_data"))
         pools = []
         for item in data.get("included", []):
             if item.get("type") == "pool":
@@ -134,16 +152,16 @@ class CoinGeckoClient:
             f"/onchain/simple/networks/solana/token_price/{','.join(mints)}",
             params=params,
         )
-        return data["data"]["attributes"].get("token_prices", {})
+        return _attributes(data, "token_price").get("token_prices", {})
 
     async def top_holders(self, mint: str) -> list[dict]:
         data = await self.get(f"/onchain/networks/solana/tokens/{mint}/top_holders")
-        return data["data"]["attributes"].get("holders", [])
+        return _attributes(data, "top_holders").get("holders", [])
 
     async def top_traders(self, mint: str) -> list[dict]:
         """Top traders. 404s for tokens created before 1 Sep 2023."""
         data = await self.get(f"/onchain/networks/solana/tokens/{mint}/top_traders")
-        return data["data"]["attributes"].get("traders", [])
+        return _attributes(data, "top_traders").get("traders", [])
 
     async def pool_ohlcv(
         self, pool_address: str, timeframe: str = "hour", limit: int = 30
@@ -153,7 +171,7 @@ class CoinGeckoClient:
             f"/onchain/networks/solana/pools/{pool_address}/ohlcv/{timeframe}",
             params={"limit": limit},
         )
-        return data["data"]["attributes"].get("ohlcv_list", [])
+        return _attributes(data, "pool_ohlcv").get("ohlcv_list", [])
 
     async def new_pools(self) -> list[dict]:
         data = await self.get("/onchain/networks/solana/new_pools")
@@ -162,7 +180,7 @@ class CoinGeckoClient:
     # -- onchain: wallets -------------------------------------------------
     async def wallet_pnl(self, wallet: str) -> dict:
         data = await self.get(f"/onchain/wallets/{wallet}/pnl", params={"networks": "solana"})
-        return data["data"]["attributes"]
+        return _attributes(data, "wallet_pnl")
 
     async def wallet_trades(self, wallet: str) -> list[dict]:
         data = await self.get(f"/onchain/networks/solana/wallets/{wallet}/trades")
@@ -176,7 +194,7 @@ class CoinGeckoClient:
         data = await self.get(
             f"/onchain/wallets/{wallet}/balances", params={"networks": "solana"}
         )
-        return data["data"]["attributes"]
+        return _attributes(data, "wallet_balances")
 
     async def wallet_transfers(self, wallet: str) -> list[dict]:
         data = await self.get(f"/onchain/networks/solana/wallets/{wallet}/transfers")

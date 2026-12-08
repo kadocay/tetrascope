@@ -1,7 +1,8 @@
 # Tetrascope — build notes
 
 Built 2026-12-09 for the Long Tail hackathon (CoinGecko API x Superteam), AI Agents track.
-Deadline: 15 Dec 2026, 23:59 UTC. Nothing has been submitted anywhere.
+Deadline: 15 Dec 2026, 23:59 UTC. Submitted to Superteam Earn on 2026-12-09
+("Submission Received!"); edits after that date are pre-deadline improvements.
 
 ## What works
 

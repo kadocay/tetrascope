@@ -22,6 +22,19 @@ def _float(name: str, default: float) -> float:
         return default
 
 
+def _env_int(*names: str, default: int) -> int:
+    """First set env var wins; falls back to default on bad values."""
+    for name in names:
+        raw = os.environ.get(name)
+        if raw is None:
+            continue
+        try:
+            return int(raw)
+        except ValueError:
+            return default
+    return default
+
+
 @dataclass(frozen=True)
 class Settings:
     coingecko_api_key: str = os.environ.get("COINGECKO_API_KEY", "")
@@ -46,9 +59,13 @@ class Settings:
     telegram_bot_token: str = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     telegram_chat_id: str = os.environ.get("TELEGRAM_CHAT_ID", "")
     # Where Tetrascope keeps its local state (gitignored).
-    data_dir: str = os.environ.get("ARGUS_DATA_DIR", "data")
-    host: str = os.environ.get("ARGUS_HOST", "127.0.0.1")
-    port: int = _int("ARGUS_PORT", 8000)
+    data_dir: str = os.environ.get(
+        "TETRASCOPE_DATA_DIR", os.environ.get("ARGUS_DATA_DIR", "data")
+    )
+    host: str = os.environ.get(
+        "TETRASCOPE_HOST", os.environ.get("ARGUS_HOST", "127.0.0.1")
+    )
+    port: int = _env_int("TETRASCOPE_PORT", "ARGUS_PORT", default=8000)
 
 
 SETTINGS = Settings()

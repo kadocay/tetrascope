@@ -2,7 +2,7 @@
 
 Usage:
     python -m tetrascope.cli audit <wallet-address>
-    python -m tetrascope.cli drift check
+    python -m tetrascope.cli drift
     python -m tetrascope.cli peg
     python -m tetrascope.cli news
     python -m tetrascope.cli serve

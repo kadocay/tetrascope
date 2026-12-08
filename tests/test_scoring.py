@@ -5,6 +5,7 @@ No network access. Run: .venv/bin/python -m pytest tests/ -v
 
 import pytest
 
+from tetrascope.peg_watch import _is_stale
 from tetrascope.scoring import (
     drift_diff,
     median,
@@ -72,6 +73,22 @@ def test_wash_flags_round_trip():
     transfers += [{"direction": "in", "from_address": "AAA", "token_address": "T1"}] * 6
     flags = wash_trading_flags(transfers)
     assert any("Round-trip" in f["reason"] for f in flags)
+
+
+def test_wash_flags_round_trip_newest_first():
+    # Same round trips, but listed newest-first ("in" before "out").
+    # Detection must not depend on transfer order.
+    transfers = [{"direction": "in", "from_address": "AAA", "token_address": "T1"}] * 6
+    transfers += [{"direction": "out", "to_address": "AAA", "token_address": "T1"}] * 6
+    flags = wash_trading_flags(transfers)
+    assert any("Round-trip" in f["reason"] for f in flags)
+
+
+def test_trader_score_empty_pnl():
+    # A new wallet with no PnL record: scores as "no track record", no crash.
+    out = trader_score({}, [])
+    assert out["closed_tokens"] == 0
+    assert out["verdict"] in ("MIXED", "DO NOT COPY")
 
 
 def test_wash_flags_clean_wallet():
@@ -158,3 +175,34 @@ def test_pre_news_signal_flags_spike_and_move():
 
 def test_pre_news_signal_needs_coverage():
     assert pre_news_signal([[1796700000, 1, 1, 1, 1, 100.0]], 1796703600) is None
+
+
+def test_stale_underlying_weekend_close():
+    # A Friday-close price checked on Monday is stale; a fresh one is not.
+    assert _is_stale("2026-12-04T21:00:00+00:00") is True
+    from datetime import datetime, timezone
+
+    fresh = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    assert _is_stale(fresh) is False
+    assert _is_stale(None) is True
+
+
+def test_trader_markdown_no_none_tokens():
+    from tetrascope.trader_audit import to_markdown
+
+    report = {
+        "wallet": "ERo5RiMfU5GcuWwmikUr6ZpcCGy79nmMrpmTak6DmDQG",
+        "verdict": "MIXED",
+        "score": 55,
+        "realized_pnl_usd": None,
+        "unrealized_pnl_usd": None,
+        "win_rate_pct": None,
+        "closed_tokens": 0,
+        "portfolio_value_usd": 0.0,
+        "total_tokens_held": None,
+        "median_hold_minutes": None,
+        "paired_trades": 0,
+        "reasons": ["No closed trades on record."],
+        "sources": {"pnl": "https://example.invalid"},
+    }
+    assert "None" not in to_markdown(report)

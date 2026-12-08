@@ -15,7 +15,12 @@ WSOL = "So11111111111111111111111111111111111111112"
 
 async def audit_wallet(client: CoinGeckoClient, wallet: str) -> dict:
     """Run a full TraderAudit on one wallet address."""
-    pnl = await client.wallet_pnl(wallet)
+    try:
+        pnl = await client.wallet_pnl(wallet)
+    except NotFound:
+        # New/empty wallet: no PnL record yet. Score the empty record
+        # ("no track record") instead of crashing the whole audit.
+        pnl = {}
     try:
         trades = await client.wallet_trades(wallet)
     except NotFound:
@@ -129,7 +134,7 @@ def to_markdown(report: dict) -> str:
         if report["win_rate_pct"] is not None
         else "- Win rate: n/a (no closed trades)",
         f"- Portfolio value: ${report['portfolio_value_usd']:,.2f} "
-        f"across {report['total_tokens_held']} tokens",
+        f"across {report['total_tokens_held'] if report['total_tokens_held'] is not None else 'n/a'} tokens",
         f"- Median hold time: {report['median_hold_minutes']:.0f} minutes "
         f"({report['paired_trades']} paired buy/sell)"
         if report["median_hold_minutes"] is not None

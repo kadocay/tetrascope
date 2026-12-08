@@ -98,15 +98,20 @@ async def check_pegs(client: CoinGeckoClient, alert_pct: float = 1.0, watch_pct:
                 # token_price returns {mint: "352.69"} — a plain string.
                 sol_price = _f(raw_price)
             under, under_ts = await underlying_price(client, entry["rwa_id"])
-            if sol_price is None or under is None:
+            # Stock markets close on weekends/holidays: a "current" underlying
+            # price from Friday is stale on Monday, and comparing it against
+            # a live Solana price would raise a false DEPEG.
+            stale = under is not None and _is_stale(under_ts)
+            if sol_price is None or under is None or stale:
                 rows.append(
                     {
                         "symbol": symbol,
                         "name": entry["name"],
                         "mint": entry["mint"],
-                        "status": "NO_DATA",
+                        "status": "STALE_UNDERLYING" if stale else "NO_DATA",
                         "sol_price_usd": sol_price,
                         "underlying_price_usd": under,
+                        "underlying_at": under_ts,
                         "deviation_pct": None,
                     }
                 )
@@ -152,11 +157,35 @@ def _iso_from_ms(ts_ms: int) -> str:
     return datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat(timespec="seconds")
 
 
+def _is_stale(iso_ts: str | None, max_age_hours: float = 36.0) -> bool:
+    """True when an underlying-price timestamp is older than ~1 trading day.
+
+    36h covers a normal weekend gap (Friday close -> Monday morning is ~60h,
+    so that still counts stale) without flagging a price from yesterday.
+    """
+    if not iso_ts:
+        return True
+    from datetime import datetime, timezone
+
+    try:
+        ts = datetime.fromisoformat(iso_ts.replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    age = (datetime.now(timezone.utc) - ts).total_seconds() / 3600
+    return age > max_age_hours
+
+
+def _fmt_usd(value) -> str:
+    return f"${value:,.2f}" if value is not None else "n/a"
+
+
 def to_markdown(report: dict) -> str:
     lines = ["# PegWatch: tokenized stocks vs their underlying", ""]
     for row in report["rows"]:
         if row["deviation_pct"] is None:
-            lines.append(f"- **{row['symbol']}**: no data (Solana ${row['sol_price_usd']}, underlying ${row['underlying_price_usd']})")
+            lines.append(f"- **{row['symbol']}**: no data (Solana {_fmt_usd(row['sol_price_usd'])}, underlying {_fmt_usd(row['underlying_price_usd'])})")
         else:
             lines.append(
                 f"- **{row['symbol']}** ({row['name']}): Solana ${row['sol_price_usd']:,.2f} "
